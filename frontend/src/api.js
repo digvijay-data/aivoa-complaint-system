@@ -31,5 +31,13 @@ export const api = {
     return request(`/complaints${qs ? `?${qs}` : ""}`);
   },
   stats: () => request("/complaints/stats"),
+  similar: (c) => request("/complaints/similar", {
+    method: "POST",
+    ...json({ product_name: c.product_name, batch_number: c.batch_number, complaint_description: c.complaint_description }),
+  }),
+  exportUrl: (params = {}) => {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+    return `${API_URL}/complaints/export.csv${qs ? `?${qs}` : ""}`;
+  },
   update: (id, changes) => request(`/complaints/${id}`, { method: "PATCH", ...json(changes) }),
 };

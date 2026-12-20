@@ -90,11 +90,14 @@ function IntakePanel({ onAnalyzed, busy, setBusy }) {
 function ReviewPanel({ analysis, onSaved }) {
   const [form, setForm] = useState(EMPTY);
   const [message, setMessage] = useState(null);
+  const [similar, setSimilar] = useState([]);
 
   useEffect(() => {
     if (analysis) {
       setForm({ ...EMPTY, ...analysis });
       setMessage(null);
+      // look for earlier reports of the same problem before it is logged again
+      api.similar({ ...EMPTY, ...analysis }).then(setSimilar).catch(() => setSimilar([]));
     }
   }, [analysis]);
 
@@ -137,6 +140,18 @@ function ReviewPanel({ analysis, onSaved }) {
           <div className="ae">⚠ Possible adverse drug reaction: assess for pharmacovigilance reporting.</div>
         )}
         <p className="rationale">{form.rationale}</p>
+        {similar.length > 0 && (
+          <div className="dupes">
+            <b>Earlier complaints that may be related</b>
+            {similar.map((d) => (
+              <div key={d.id} className={`dupe ${d.verdict === "Likely duplicate" ? "strong" : ""}`}>
+                <span className="verdict">{d.verdict}</span>
+                <span>#{d.id} · {d.product_name} · <span className="mono">{d.batch_number || "no batch"}</span> · {d.status}</span>
+                <span className="why">{d.reason}</span>
+              </div>
+            ))}
+          </div>
+        )}
         {analysis.red_flags?.length > 0 && (
           <div className="flags">{analysis.red_flags.map((f) => <span key={f}>{f}</span>)}</div>
         )}
@@ -215,6 +230,7 @@ function Register({ refreshKey }) {
             <option value="">All severities</option>
             {LEVELS.map((l) => <option key={l}>{l}</option>)}
           </select>
+          <a className="export" href={api.exportUrl({ severity, q: query })} download>Export CSV</a>
         </div>
       </div>
       {stats && (

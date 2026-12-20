@@ -72,3 +72,49 @@ def test_update_status_and_stats(client):
     assert stats["repeat_batches"] == {"AMX-2391": 2}
     assert client.patch("/complaints/999", json={"status": "Closed"}).status_code == 404
     assert client.get("/complaints/999").status_code == 404
+
+
+def _store(client, **over):
+    body = {"customer_name": "A", "product_name": "Amoxicillin", "batch_number": "AMX-2391",
+            "complaint_description": "Severe rash and swelling of the lips after two capsules, went to hospital.",
+            "category": "Adverse Event", "severity": "High", "priority": "High", "adverse_event": True}
+    body.update(over)
+    r = client.post("/complaints", json=body)
+    assert r.status_code == 201
+    return r.json()
+
+
+def test_second_report_of_same_text_is_flagged_as_duplicate(client):
+    first = _store(client)
+    assert first["possible_duplicates"] == []
+    second = _store(client)
+    dup = second["possible_duplicates"][0]
+    assert dup["id"] == first["complaint_id"] and dup["verdict"] == "Likely duplicate"
+
+
+def test_same_batch_different_wording_is_flagged(client):
+    _store(client)
+    r = client.post("/complaints/similar", json={
+        "product_name": "Amoxicillin", "batch_number": "amx-2391",
+        "complaint_description": "Capsules are discoloured and smell bad."})
+    assert r.status_code == 200
+    assert r.json()[0]["verdict"] == "Same batch"
+
+
+def test_unrelated_complaint_has_no_matches(client):
+    _store(client)
+    r = client.post("/complaints/similar", json={
+        "product_name": "Metformin", "batch_number": "", "complaint_description": "Delivered 6 days late by courier."})
+    assert r.json() == []
+
+
+def test_export_csv_respects_filters_and_blocks_formulas(client):
+    _store(client)
+    _store(client, product_name="Cetirizine", batch_number="CTZ-1", category="Packaging", severity="Low",
+          priority="Low", adverse_event=False, complaint_description="=HYPERLINK(\"http://x\") torn box")
+    r = client.get("/complaints/export.csv?severity=Low")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    lines = r.text.strip().splitlines()
+    assert lines[0].startswith("id,created_at,status")
+    assert len(lines) == 2 and "Cetirizine" in lines[1]
+    assert "'=HYPERLINK" in lines[1]

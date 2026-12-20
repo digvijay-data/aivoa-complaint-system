@@ -16,7 +16,9 @@ DATE = (
     rf"|{MONTHS}[\s\-/]+\d{{4}}"
     r"|\d{1,2}[/\-]\d{4})"
 )
-STRENGTH = r"\d+(?:\.\d+)?\s?(?:mg|mcg|µg|g|ml|iu|%)(?:\s?/\s?\d*\s?(?:ml|g))?"
+# a date never sits inside a code like "DL650-0912" or "VD3-6000-21"
+DATE = rf"(?<![\w\-/]){DATE}(?![\w\-/])"
+STRENGTH = r"\d+(?:\.\d+)?\s?(?i:mg|mcg|µg|g|ml|iu|%)(?:\s?/\s?\d*\s?(?i:ml|g))?(?![\w])"
 FORMS = r"(?:tablets?|tabs?|capsules?|caps?|syrup|suspension|injection|vials?|ampoules?|cream|ointment|drops|inhaler|sachets?)"
 UNITS = r"(?:strips?|box(?:es)?|bottles?|tablets?|capsules?|vials?|packs?|units?|sachets?|blisters?|cartons?|tubes?|ampoules?)"
 NOT_PRODUCTS = {"the", "my", "a", "an", "of", "and", "took", "taking", "bought", "purchased", "ordered", "these",
@@ -28,7 +30,9 @@ RULES = {
         (r"\brash(es)?\b|\bhives\b|\bitch(ing|y)\b", "skin reaction"),
         (r"\bswell(ing|ed)\b", "swelling"),
         (r"\ballerg(y|ic)\b|\banaphyla", "allergic reaction"),
-        (r"\bhospital(ised|ized|isation|ization)?\b|\bemergency\b|\bicu\b", "hospital visit"),
+        # "hospital" alone is not enough: "our hospital pharmacy" is a reporter, not a patient visit
+        (r"\bhospitali[sz]|\b(admitted|taken|took|went|rushed|visit\w*)\b[^.]{0,30}\bhospital\b|\bemergency\b|\bicu\b",
+         "hospital visit"),
         (r"(difficulty|trouble|short(ness)?( of)?) breath|\bbreathless|\bwheez", "breathing difficulty"),
         (r"\bvomit|\bnausea|\bdiarrh", "GI reaction"),
         (r"\bseizure|\bfaint(ed|ing)?\b|\bunconscious|\bcollapse", "neurological event"),
@@ -39,7 +43,8 @@ RULES = {
     "Critical Quality": [
         (r"foreign (particle|body|matter|object)s?|\bparticles?\b", "foreign particles"),
         (r"\bcontaminat|\bmou?ld\b|\bfung(us|al)\b|\binsects?\b|\bhair\b|\bglass\b|\bmetal\b", "contamination"),
-        (r"wrong (drug|tablet|medicine|strength|product)|mix[- ]?up|mislabel|different (tablet|medicine|drug)",
+        (r"wrong (drug|tablet|medicine|strength|product|label)|mix[- ]?up|mislabel|different (tablet|medicine|drug)"
+         r"|(strips|tablets|capsules) inside (are|is|were)",
          "product mix-up"),
         (r"\bcounterfeit|\bfake\b|\bspurious", "suspected counterfeit"),
     ],
@@ -50,7 +55,8 @@ RULES = {
         (r"not (working|effective)|\bineffective|no effect|didn'?t work", "lack of effect"),
         (r"\bcloudy|\bprecipitat|\bsediment|\bsticky|\bmelted|\bclump", "physical change"),
         (r"\bexpired\b|past (its |the )?expiry", "expired product supplied"),
-        (r"\bunder[- ]?fill|\bless quantity|\bfewer (tablets|capsules)|missing (tablets|capsules)", "short fill"),
+        (r"\bunder[- ]?fill|\bless quantity|\bfewer (tablets|capsules)|missing (tablets|capsules)"
+         r"|(tablets|capsules) (were |are )?missing", "short fill"),
     ],
     "Packaging": [
         (r"\bseal\b.*\b(broken|open|missing)|\b(broken|open|missing)\b.*\bseal\b|tamper", "broken seal / tampering"),
@@ -79,7 +85,7 @@ def extract_fields(text: str) -> dict:
     fields = {
         "customer_name": _search(
             r"(?i:my name is|i am|reported by|customer(?:\s+name)?\s*[:\-]|patient(?:\s+name)?\s*[:\-]|name\s*[:\-]"
-            r"|from\s*[:\-]|regards,?)\s*((?:(?:Mr|Mrs|Ms|Dr)\.?\s+)?[A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+){0,2})",
+            r"|from\s*[:\-]|regards,?|thanks,|thank you,)\s*((?:(?:Mr|Mrs|Ms|Dr)\.?\s+)?[A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+){0,2})",
             text, 0)
         or _search(r"\b((?:Mr|Mrs|Ms|Dr)\.?\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)", t, 0),
         "batch_number": "",
@@ -95,7 +101,7 @@ def extract_fields(text: str) -> dict:
     if batch and re.search(r"\d", batch.group(1)):
         fields["batch_number"] = batch.group(1).upper()
 
-    for m in re.finditer(rf"\b([A-Z][A-Za-z\-]+(?:\s+[A-Z][A-Za-z\-]+)?)\s+({STRENGTH})", t):
+    for m in re.finditer(rf"\b([A-Z][A-Za-z\-]+(?:\s+[A-Z][A-Za-z0-9\-]*)?)\s+({STRENGTH})", t):
         words = m.group(1).split()
         while words and words[0].lower() in NOT_PRODUCTS:
             words = words[1:]
@@ -178,3 +184,32 @@ def assess(text: str, quantity: str = "") -> dict:
         "red_flags": red_flags,
         "rationale": rationale,
     }
+
+
+MONTH_NUM = {m: i for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
+
+
+def normalize_date(value: str) -> str:
+    """ISO form of a date as written in Indian complaints (day first): '12/2026' -> '2026-12',
+    '03/04/2026' -> '2026-04-03', '2 June 2026' -> '2026-06-02'. '' if it can't be read."""
+    v = (value or "").strip().lower().replace(",", " ")
+    if m := re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", v):
+        y, mo, d = map(int, m.groups())
+    elif m := re.fullmatch(r"(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})", v):
+        d, mo, y = map(int, m.groups())
+    elif m := re.fullmatch(r"(\d{1,2})[/\-](\d{4})", v):
+        mo, y, d = int(m.group(1)), int(m.group(2)), None
+    elif m := re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\s+(\d{4})", v):
+        d, mo, y = int(m.group(1)), MONTH_NUM.get(m.group(2)[:3]), int(m.group(3))
+    elif m := re.fullmatch(r"([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?\s+(\d{4})", v):
+        mo, d, y = MONTH_NUM.get(m.group(1)[:3]), int(m.group(2)), int(m.group(3))
+    elif m := re.fullmatch(r"([a-z]+)[\s\-/]+(\d{4})", v):
+        mo, y, d = MONTH_NUM.get(m.group(1)[:3]), int(m.group(2)), None
+    else:
+        return ""
+    if y < 100:
+        y += 2000
+    if not mo or not 1 <= mo <= 12 or (d is not None and not 1 <= d <= 31):
+        return ""
+    return f"{y:04d}-{mo:02d}" + (f"-{d:02d}" if d else "")

@@ -1,0 +1,135 @@
+{
+  "dev": {
+    "complaints": 30,
+    "mode": "rules",
+    "field_accuracy": {
+      "customer_name": 1.0,
+      "product_name": 1.0,
+      "product_strength": 1.0,
+      "batch_number": 1.0,
+      "manufacturing_date": 1.0,
+      "expiry_date": 1.0,
+      "quantity_affected": 0.967,
+      "complaint_date": 1.0
+    },
+    "all_fields_accuracy": 0.996,
+    "category_accuracy": 1.0,
+    "severity_accuracy": 1.0,
+    "adverse_event_recall": 1.0,
+    "adverse_event_false_alarms": 0,
+    "confusion": {
+      "Adverse Event": {
+        "Adverse Event": 6
+      },
+      "Product Quality": {
+        "Product Quality": 14
+      },
+      "Packaging": {
+        "Packaging": 5
+      },
+      "Delivery": {
+        "Delivery": 4
+      },
+      "Other": {
+        "Other": 1
+      }
+    },
+    "errors": [
+      {
+        "id": 24,
+        "field": "quantity_affected",
+        "expected": "",
+        "got": "8 tablets"
+      }
+    ]
+  },
+  "holdout": {
+    "complaints": 15,
+    "mode": "rules",
+    "field_accuracy": {
+      "customer_name": 1.0,
+      "product_name": 0.867,
+      "product_strength": 1.0,
+      "batch_number": 1.0,
+      "manufacturing_date": 1.0,
+      "expiry_date": 1.0,
+      "quantity_affected": 0.933,
+      "complaint_date": 1.0
+    },
+    "all_fields_accuracy": 0.975,
+    "category_accuracy": 0.8,
+    "severity_accuracy": 0.867,
+    "adverse_event_recall": 1.0,
+    "adverse_event_false_alarms": 0,
+    "confusion": {
+      "Adverse Event": {
+        "Adverse Event": 3
+      },
+      "Product Quality": {
+        "Product Quality": 5,
+        "Other": 1
+      },
+      "Packaging": {
+        "Packaging": 2,
+        "Product Quality": 1
+      },
+      "Delivery": {
+        "Other": 1,
+        "Delivery": 1
+      },
+      "Other": {
+        "Other": 1
+      }
+    },
+    "errors": [
+      {
+        "id": 103,
+        "field": "category",
+        "expected": "Delivery",
+        "got": "Other"
+      },
+      {
+        "id": 104,
+        "field": "product_name",
+        "expected": "Ascoril",
+        "got": "Syrup Ascoril"
+      },
+      {
+        "id": 107,
+        "field": "category",
+        "expected": "Packaging",
+        "got": "Product Quality"
+      },
+      {
+        "id": 107,
+        "field": "severity",
+        "expected": "Low",
+        "got": "Medium"
+      },
+      {
+        "id": 109,
+        "field": "category",
+        "expected": "Product Quality",
+        "got": "Other"
+      },
+      {
+        "id": 109,
+        "field": "severity",
+        "expected": "Medium",
+        "got": "Low"
+      },
+      {
+        "id": 112,
+        "field": "product_name",
+        "expected": "Vicks Action",
+        "got": ""
+      },
+      {
+        "id": 112,
+        "field": "quantity_affected",
+        "expected": "3 strips",
+        "got": "500 tablets"
+      }
+    ]
+  }
+}

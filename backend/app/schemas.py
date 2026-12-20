@@ -58,6 +58,12 @@ class ComplaintCreate(BaseModel):
     rationale: str = ""
 
 
+class SimilarRequest(BaseModel):
+    product_name: str = Field("", max_length=255)
+    batch_number: str = Field("", max_length=100)
+    complaint_description: str = Field("", max_length=20_000)
+
+
 class ComplaintUpdate(BaseModel):
     status: Status | None = None
     severity: Level | None = None
